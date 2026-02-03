@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Employee Payslip System</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+body { background-color: #f8f9fa; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+.no-print { display:block; max-width:1200px; margin:20px auto; background:#fff; padding:20px; border-radius:6px; }
+.payslip-container { width:210mm; min-height:297mm; padding:20mm; margin:10mm auto; background:white; box-shadow:0 0 10px rgba(0,0,0,0.1); }
+.header-line { border-top:2px solid #333; margin-top:10px; }
+.net-pay-card { background-color:#e8f7f0; border-left:5px solid #28a745; border-radius:8px; padding:20px; }
+.table-custom th { color:#666; font-size:0.8rem; text-transform:uppercase; border-bottom:1px dotted #ccc; }
+.table-custom td { padding:8px 0; font-weight:600; }
+.summary-row { background-color:#f8f9fa; border-radius:5px; font-weight:bold; }
+.final-pay-box { background-color:#e8f7f0; padding:15px; border-radius:5px; }
+@media print { body{background:none} .payslip-container{margin:0;box-shadow:none} .no-print{display:none!important} }
+</style>
+</head>
+<body>
+
+<div class="no-print">
+    <h4>Employee List</h4>
+    <table class="table table-bordered table-sm" id="empTable">
+        <thead><tr><th>Name</th><th>Email</th><th>Emp ID</th><th>Month</th><th>Action</th></tr></thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<div class="payslip-container" id="printable">
+    <div class="d-flex justify-content-between align-items-start">
+        <div>
+            <h4 class="mb-0"><strong>SYSCORP</strong></h4>
+            <small class="text-muted">&lt;Think Simple/&gt;</small><br>
+            <small>JIPMER Main road, Pondicherry-605008</small>
+        </div>
+        <div class="text-end">
+            <p class="mb-0 text-muted">Payslip for Month</p>
+            <h4 class="fw-bold" id="month">—</h4>
+        </div>
+    </div>
+
+    <div class="header-line mb-4"></div>
+
+    <div class="row mb-4">
+        <div class="col-7">
+            <h6 class="fw-bold mb-3">EMPLOYEE SUMMARY</h6>
+            <table class="table table-borderless table-sm">
+                <tr><td width="40%">Employee Name</td><td id="name">—</td></tr>
+                <tr><td>Designation</td><td id="designation">—</td></tr>
+                <tr><td>Employee id</td><td id="empId">—</td></tr>
+                <tr><td>Date of Join</td><td id="doj">—</td></tr>
+                <tr><td>Pay Period</td><td id="payPeriod">—</td></tr>
+            </table>
+        </div>
+        <div class="col-5">
+            <div class="net-pay-card h-100">
+                <h2 class="fw-bold mb-0" id="top-net-pay">₹ 0</h2>
+                <small class="text-muted">Employee Net Pay</small>
+                <hr>
+                <div class="d-flex justify-content-between">
+                    <span>Paid Day: <strong id="paidDays">—</strong></span>
+                    <span>LOP Day: <strong id="lopDays">—</strong></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row border rounded-3 p-3 mb-4">
+        <div class="col-6 border-end">
+            <table class="table table-borderless table-custom">
+                <thead><tr><th>Earnings</th><th class="text-end">Amount</th></tr></thead>
+                <tbody id="earnings-body"></tbody>
+            </table>
+        </div>
+        <div class="col-6">
+            <table class="table table-borderless table-custom">
+                <thead><tr><th>Deductions</th><th class="text-end">Amount</th></tr></thead>
+                <tbody id="deductions-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="row summary-row p-2 mb-4 align-items-center">
+        <div class="col-3">GROSS EARNING</div>
+        <div class="col-3 text-end text-primary" id="gross-amt">0</div>
+        <div class="col-3">TOTAL DEDUCTION</div>
+        <div class="col-3 text-end text-danger" id="deduct-amt">0</div>
+    </div>
+
+    <div class="final-pay-box d-flex justify-content-between align-items-center mb-5">
+        <div>
+            <h6 class="mb-0 fw-bold">TOTAL NET PAYABLE</h6>
+            <small class="text-muted">Gross earning - Total Deduction</small>
+        </div>
+        <h3 class="mb-0 fw-bold" id="final-net-pay">₹ 0</h3>
+    </div>
+
+    <div class="text-end pt-4 border-top">
+        <p>AMOUNT IN WORDS: <span class="fw-bold" id="amt-words">...</span></p>
+    </div>
+</div>
+
+<script>
+const sheetURL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT8RMvY6UKg-FMznui0hhyZ9QR_zsPIppqUstQgkvVjRkAISdBiA3tgunvsvBQ21684BMK2MBz-tiwZ/pub?gid=0&single=true&output=csv&t=" + new Date().getTime();
+
+let employees = [];
+let headers = [];
+
+// CSV to array of objects
+function csvToObjects(csv){
+    const lines = csv.trim().split("\n");
+    headers = lines[0].split(",").map(h => h.trim().toLowerCase());
+    return lines.slice(1).map(line=>{
+        const values = line.split(",");
+        const obj = {};
+        headers.forEach((h,i)=> obj[h]=values[i]?values[i].trim():"0");
+        return obj;
+    });
+}
+
+// Fetch CSV
+fetch(sheetURL)
+.then(res=>res.text())
+.then(csv=>{
+    employees = csvToObjects(csv);
+    buildEmployeeTable();
+    loadEmployee(0);
+});
+
+// Build Employee Table
+function buildEmployeeTable(){
+    const tbody = document.querySelector("#empTable tbody");
+    tbody.innerHTML = "";
+    employees.forEach((emp,i)=>{
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${emp.name}</td>
+            <td>${emp.email}</td>
+            <td>${emp["emp id"]}</td>
+            <td>${emp.month}</td>
+            <td><button class="btn btn-sm btn-primary" onclick="printEmployee(${i})">Print</button></td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+// Load single employee into payslip
+function loadEmployee(i){
+    const emp = employees[i];
+    if(!emp) return;
+
+    document.getElementById("name").innerText = emp.name||"-";
+    document.getElementById("designation").innerText = emp.designation||"-";
+    document.getElementById("empId").innerText = emp["emp id"]||"-";
+    document.getElementById("doj").innerText = emp["date of join"]||"-";
+    document.getElementById("payPeriod").innerText = emp.month||"-";
+    document.getElementById("month").innerText = emp.month||"-";
+    document.getElementById("paidDays").innerText = emp["paid days"]||"31";
+    document.getElementById("lopDays").innerText = emp["lop days"]||"0";
+
+    const earningsFields = ["basic","hra","medical","other","fixed"];
+    const deductionsFields = ["epf","pt"];
+    const earningsBody = document.getElementById("earnings-body");
+    const deductionsBody = document.getElementById("deductions-body");
+    earningsBody.innerHTML = "";
+    deductionsBody.innerHTML = "";
+
+    let gross=0, deduct=0;
+    earningsFields.forEach(f=>{
+        const val = Number(emp[f]||0);
+        gross+=val;
+        earningsBody.innerHTML += `<tr><td>${f.charAt(0).toUpperCase()+f.slice(1)}</td><td class="text-end val">${val}</td></tr>`;
+    });
+    deductionsFields.forEach(f=>{
+        const val = Number(emp[f]||0);
+        deduct+=val;
+        deductionsBody.innerHTML += `<tr><td>${f.toUpperCase()}</td><td class="text-end val">${val}</td></tr>`;
+    });
+
+    const net = gross - deduct;
+    document.getElementById("gross-amt").innerText = gross.toLocaleString("en-IN");
+    document.getElementById("deduct-amt").innerText = deduct.toLocaleString("en-IN");
+    document.getElementById("final-net-pay").innerText = "₹ "+net.toLocaleString("en-IN");
+    document.getElementById("top-net-pay").innerText = "₹ "+net.toLocaleString("en-IN");
+    document.getElementById("amt-words").innerText = "Indian Rupee "+net.toLocaleString("en-IN")+" Only";
+}
+
+// Print selected employee
+function printEmployee(i){
+    loadEmployee(i);
+    setTimeout(()=> window.print(), 300);
+}
+</script>
+
+</body>
+</html>
